@@ -1,0 +1,194 @@
+from datetime import datetime, timezone
+from typing import Literal
+
+from sqlalchemy import func, select
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session, selectinload
+
+from app.models import Meetup, Participant, User
+from app.schemas.meetup import MeetupDetailOut, MeetupIn, MeetupOut, ParticipantOut, PlayerOut
+from app.services.errors import Conflict, Forbidden, NotFound
+
+When = Literal["upcoming", "past", "all"]
+Scope = Literal["all", "organizing", "joined", "played"]
+
+
+def _now() -> datetime:
+    return datetime.now(timezone.utc)
+
+
+def _can_manage(meetup: Meetup, user: User | None) -> bool:
+    return user is not None and (meetup.organizer_id == user.id or user.role == "admin")
+
+
+def _to_out(meetup: Meetup, count: int, user: User | None, joined: bool) -> dict:
+    return dict(
+        id=meetup.id,
+        title=meetup.title,
+        game=meetup.game,
+        location=meetup.location,
+        description=meetup.description,
+        starts_at=meetup.starts_at,
+        max_players=meetup.max_players,
+        organizer=PlayerOut(id=meetup.organizer.id, username=meetup.organizer.username),
+        players_count=count,
+        spots_left=max(meetup.max_players - count, 0),
+        is_full=count >= meetup.max_players,
+        is_past=meetup.starts_at <= _now(),
+        joined=joined,
+        can_manage=_can_manage(meetup, user),
+        created_at=meetup.created_at,
+    )
+
+
+def _detail(db: Session, meetup_id: int, user: User | None) -> MeetupDetailOut:
+    meetup = db.scalar(
+        select(Meetup)
+        .where(Meetup.id == meetup_id)
+        .options(selectinload(Meetup.organizer), selectinload(Meetup.participants).selectinload(Participant.user))
+        .execution_options(populate_existing=True)
+    )
+    if meetup is None:
+        raise NotFound("Meetup not found")
+    joined = user is not None and any(p.user_id == user.id for p in meetup.participants)
+    return MeetupDetailOut(
+        **_to_out(meetup, len(meetup.participants), user, joined),
+        participants=[
+            ParticipantOut(
+                user=PlayerOut(id=p.user.id, username=p.user.username),
+                joined_at=p.joined_at,
+                is_organizer=p.user_id == meetup.organizer_id,
+            )
+            for p in meetup.participants
+        ],
+    )
+
+
+def _lock(db: Session, meetup_id: int) -> Meetup:
+    meetup = db.scalar(select(Meetup).where(Meetup.id == meetup_id).with_for_update())
+    if meetup is None:
+        raise NotFound("Meetup not found")
+    return meetup
+
+
+def _count(db: Session, meetup_id: int) -> int:
+    return db.scalar(select(func.count()).where(Participant.meetup_id == meetup_id))
+
+
+def list_meetups(
+    db: Session,
+    user: User | None,
+    q: str | None = None,
+    game: str | None = None,
+    location: str | None = None,
+    when: When = "upcoming",
+    only_open: bool = False,
+    scope: Scope = "all",
+) -> list[MeetupOut]:
+    count = (
+        select(func.count(Participant.id))
+        .where(Participant.meetup_id == Meetup.id)
+        .correlate(Meetup)
+        .scalar_subquery()
+    )
+    stmt = select(Meetup, count.label("players")).options(selectinload(Meetup.organizer))
+    now = _now()
+
+    if q:
+        like = f"%{q.strip()}%"
+        stmt = stmt.where(Meetup.title.ilike(like) | Meetup.game.ilike(like) | Meetup.description.ilike(like))
+    if game:
+        stmt = stmt.where(Meetup.game.ilike(game.strip()))
+    if location:
+        stmt = stmt.where(Meetup.location.ilike(f"%{location.strip()}%"))
+    if when == "upcoming":
+        stmt = stmt.where(Meetup.starts_at > now).order_by(Meetup.starts_at.asc())
+    elif when == "past":
+        stmt = stmt.where(Meetup.starts_at <= now).order_by(Meetup.starts_at.desc())
+    else:
+        stmt = stmt.order_by(Meetup.starts_at.desc())
+    if only_open:
+        stmt = stmt.where(count < Meetup.max_players, Meetup.starts_at > now)
+
+    joined_ids: set[int] = set()
+    if user is not None:
+        joined_ids = set(db.scalars(select(Participant.meetup_id).where(Participant.user_id == user.id)))
+        if scope == "organizing":
+            stmt = stmt.where(Meetup.organizer_id == user.id)
+        elif scope == "joined":
+            stmt = stmt.where(Meetup.id.in_(joined_ids or {-1}), Meetup.organizer_id != user.id)
+        elif scope == "played":
+            stmt = stmt.where(Meetup.id.in_(joined_ids or {-1}))
+
+    return [MeetupOut(**_to_out(m, players, user, m.id in joined_ids)) for m, players in db.execute(stmt)]
+
+
+def list_games(db: Session) -> list[str]:
+    return list(db.scalars(select(Meetup.game).distinct().order_by(Meetup.game)))
+
+
+def get_meetup(db: Session, meetup_id: int, user: User | None) -> MeetupDetailOut:
+    return _detail(db, meetup_id, user)
+
+
+def create_meetup(db: Session, user: User, data: MeetupIn) -> MeetupDetailOut:
+    meetup = Meetup(**data.model_dump(), organizer_id=user.id)
+    db.add(meetup)
+    db.flush()
+    db.add(Participant(meetup_id=meetup.id, user_id=user.id))
+    db.commit()
+    return _detail(db, meetup.id, user)
+
+
+def update_meetup(db: Session, user: User, meetup_id: int, data: MeetupIn) -> MeetupDetailOut:
+    meetup = _lock(db, meetup_id)
+    if not _can_manage(meetup, user):
+        raise Forbidden("Only the organiser can edit this meetup")
+    if meetup.starts_at <= _now():
+        raise Conflict("A meetup that has already started cannot be edited")
+    players = _count(db, meetup_id)
+    if data.max_players < players:
+        raise Conflict(f"Player limit cannot be lower than the {players} players already joined")
+    for field, value in data.model_dump().items():
+        setattr(meetup, field, value)
+    db.commit()
+    return _detail(db, meetup_id, user)
+
+
+def delete_meetup(db: Session, user: User, meetup_id: int) -> None:
+    meetup = _lock(db, meetup_id)
+    if not _can_manage(meetup, user):
+        raise Forbidden("Only the organiser can delete this meetup")
+    db.delete(meetup)
+    db.commit()
+
+
+def join_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
+    meetup = _lock(db, meetup_id)
+    if meetup.starts_at <= _now():
+        raise Conflict("This meetup has already started")
+    if db.scalar(select(Participant.id).where(Participant.meetup_id == meetup_id, Participant.user_id == user.id)):
+        raise Conflict("You have already joined this meetup")
+    if _count(db, meetup_id) >= meetup.max_players:
+        raise Conflict("This meetup is full")
+    db.add(Participant(meetup_id=meetup_id, user_id=user.id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise Conflict("You have already joined this meetup")
+    return _detail(db, meetup_id, user)
+
+
+def leave_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
+    meetup = _lock(db, meetup_id)
+    if meetup.organizer_id == user.id:
+        raise Conflict("The organiser cannot leave; delete the meetup instead")
+    if meetup.starts_at <= _now():
+        raise Conflict("You cannot leave a meetup that has already started")
+    seat = db.scalar(select(Participant).where(Participant.meetup_id == meetup_id, Participant.user_id == user.id))
+    if seat is None:
+        raise NotFound("You are not a participant of this meetup")
+    db.delete(seat)
+    db.commit()
+    return _detail(db, meetup_id, user)
