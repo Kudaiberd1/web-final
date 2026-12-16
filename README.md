@@ -1,3 +1,202 @@
 # TabletopMeet — Board Game Meetup Planner
 
-CSS 225 final project, Topic 26. The full README comes in the integration PR.
+CSS 225 Web Programming Fundamentals · Final project · **Topic 26**
+
+Students organise board game meetups (game, place, time, player limit), and other students
+join or leave them. The organiser takes the first seat and counts toward the limit. The
+backend rejects duplicate participation, joining a full meetup and joining a meetup that has
+already started, even when several people click **Join** at the same moment.
+
+| Layer | Technology |
+|---|---|
+| Frontend | HTML, CSS, vanilla JavaScript (ES modules, Fetch API, async/await) |
+| Backend | Python 3.12, FastAPI, Pydantic v2 (routers / schemas / models / services) |
+| Database | PostgreSQL 17, SQLAlchemy 2.x, Alembic migrations |
+| Security | Argon2 password hashing, JWT (Bearer), backend ownership + role checks |
+| Tests | pytest on a **separate** PostgreSQL test database, GitHub Actions CI |
+
+## Features
+
+- Register, log in and log out. A JWT is checked by the backend on every protected request.
+- Meetup CRUD: create, view, edit and delete. Only the organiser (or an admin) can edit or delete.
+- Join and leave, with a live participant list and a meeple seat map.
+- Business rules: the organiser counts toward capacity; no duplicate seats; no joining full or
+  past meetups; the organiser cannot leave; the limit cannot drop below current players.
+- Filters by search text, game, location, upcoming/past/all and "free seats only". Filters are
+  kept in the URL so a view can be shared.
+- "My meetups": Hosting, Joined and History tabs.
+- Loading skeletons, empty states, error states with retry, toasts and field-level validation messages.
+- Extras: dark mode, live countdown, **Add to calendar (.ics)**, copy link, responsive layout,
+  keyboard-friendly tabs, skip link, `prefers-reduced-motion` support.
+
+## Architecture
+
+```
+Browser (vanilla JS)  ──fetch + Bearer JWT──▶  FastAPI routers ─▶ services (business rules)
+       ▲                                           │ Pydantic v2 validation      │
+       └──────────── JSON response ◀───────────────┘                    SQLAlchemy 2 ─▶ PostgreSQL
+```
+
+```
+backend/
+  app/
+    main.py            FastAPI app, error handler, serves /frontend
+    config.py          settings from environment / backend/.env
+    db.py              engine, session, Base
+    security.py        Argon2 hashing, JWT create/verify
+    deps.py            get_current_user (JWT -> User)
+    models/            users, meetups, participants (SQLAlchemy)
+    schemas/           Pydantic request/response models
+    services/          business logic: auth_service, meetup_service
+    routers/           /api/auth, /api/meetups, /api/games
+  alembic/             migrations
+  tests/               pytest (auth, meetups, DB constraints)
+  seed.py              demonstration data
+frontend/
+  *.html, css/styles.css
+  js/api.js            fetch wrapper (status checks, error parsing)
+  js/session.js        token storage, logout
+  js/ui.js             safe DOM helpers, UI states, cards
+  js/pages/*.js        one script per page
+docs/                  ER diagram (draw.io + PNG), AI-use statement, manual test checklist
+```
+
+## ER diagram
+
+![ER diagram](docs/erd.png)
+
+You can edit it in [diagrams.net](https://app.diagrams.net) (File → Open → `docs/erd.drawio`).
+
+```mermaid
+erDiagram
+  USERS ||--o{ MEETUPS : organises
+  USERS ||--o{ PARTICIPANTS : "takes seat"
+  MEETUPS ||--o{ PARTICIPANTS : has
+  USERS {
+    int id PK
+    string email UK
+    string username UK
+    string password_hash
+    string role
+  }
+  MEETUPS {
+    int id PK
+    string title
+    string game
+    string location
+    text description
+    timestamptz starts_at
+    int max_players
+    int organizer_id FK
+  }
+  PARTICIPANTS {
+    int id PK
+    int meetup_id FK
+    int user_id FK
+    timestamptz joined_at
+  }
+```
+
+## API
+
+| Method | Path | Auth | Description |
+|---|---|---|---|
+| POST | `/api/auth/register` | – | Create an account; returns a JWT |
+| POST | `/api/auth/login` | – | Log in; returns a JWT |
+| GET | `/api/auth/me` | ✔ | Current user |
+| GET | `/api/meetups` | optional | List with filters `q, game, location, when, only_open, scope` |
+| GET | `/api/games` | – | Distinct game names |
+| POST | `/api/meetups` | ✔ | Create; the organiser is auto-joined |
+| GET | `/api/meetups/{id}` | optional | Details + participants |
+| PUT | `/api/meetups/{id}` | organiser/admin | Update |
+| DELETE | `/api/meetups/{id}` | organiser/admin | Delete |
+| POST | `/api/meetups/{id}/join` | ✔ | Join (409 if full, past or duplicate) |
+| DELETE | `/api/meetups/{id}/join` | ✔ | Leave |
+
+Interactive docs: <http://localhost:8000/docs>
+
+## Setup
+
+### Option A: Docker (one command)
+
+```bash
+cp .env.example .env              # then set POSTGRES_PASSWORD and JWT_SECRET
+docker compose up --build
+```
+
+Open <http://localhost:8000>. This runs migrations and loads demo data automatically.
+
+### Option B: Local Python + PostgreSQL in Docker
+
+```bash
+cp .env.example .env              # set POSTGRES_PASSWORD and JWT_SECRET
+docker compose up -d db           # PostgreSQL on localhost:5433 (+ meetups_test DB)
+
+cd backend
+cp .env.example .env              # use the same password; generate a JWT secret:
+python -c "import secrets; print(secrets.token_urlsafe(48))"
+python -m venv .venv && source .venv/bin/activate
+pip install -r requirements.txt
+alembic upgrade head
+python seed.py
+uvicorn app.main:app --reload
+```
+
+Open <http://localhost:8000>. The frontend is served by FastAPI from the same origin.
+
+### Demo accounts
+
+All demo accounts use the password `Password123!`. They are fake demonstration users with no real personal data.
+
+| Email | Role |
+|---|---|
+| alice@example.com | organiser of several meetups |
+| bob@example.com, carol@example.com, dan@example.com | players |
+| admin@example.com | admin (can edit or delete any meetup) |
+
+## Tests
+
+The tests run against `TEST_DATABASE_URL` (the `meetups_test` database). They refuse to run if it
+is the main database. The schema is built with the real Alembic migrations, and tables are
+emptied after every test.
+
+```bash
+cd backend
+pytest -v
+```
+
+There are 27 tests. They cover registration and login (success, duplicates, wrong password),
+protected requests without a token or with a forged one, Argon2 hashing, meetup CRUD, another
+user's edit or delete rejected (403), invalid input rejected (422), duplicate, full and past joins
+rejected (409), leave and rejoin, the organiser not being able to leave, filters, database
+constraints, migrations staying in sync with the models, and **10 concurrent joins competing for
+the last seat, where exactly one wins** (`SELECT … FOR UPDATE`). CI runs the same suite on every
+push and pull request.
+
+See [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md) for the browser checklist.
+
+## Security notes
+
+- Passwords are stored only as Argon2 hashes. A login with an unknown email takes the same time
+  as one with a wrong password.
+- User identity comes only from the verified JWT. The backend never trusts a user id or role sent by the frontend.
+- Ownership and role checks happen in the service layer (403). Limits are protected by database
+  constraints (`UNIQUE(meetup_id, user_id)`, `CHECK max_players BETWEEN 2 AND 20`) and row locks.
+- User text is rendered with `textContent` only (no `innerHTML`), so stored XSS is not possible.
+- Secrets live only in `.env` files, which are git-ignored. `.env.example` files contain placeholders.
+- Error responses are short JSON messages without stack traces.
+
+## Team and contributions
+
+| Student | GitHub | Primary responsibility | Main files |
+|---|---|---|---|
+| Student 1: Aibar Amangeldi | @amangeldiaibar | Database models, relationships, migrations, ERD, DB tests, demo data | `backend/app/models/`, `backend/app/db.py`, `backend/alembic/`, `backend/seed.py`, `backend/tests/test_db_constraints.py`, `docs/erd.*` |
+| Student 2: Kudaiberdi Zainiev (maintainer) | @Kudaiberd1 | Backend CRUD, business rules, ownership checks, API tests, repo setup, CI, code review and merging | `backend/app/{routers,schemas,services}/`, `security.py`, `deps.py`, `main.py`, `backend/tests/test_auth.py`, `test_meetups.py` |
+| Student 3: _TBD_ | _TBD_ | Frontend pages, forms, responsive styling, accessibility, dark mode | `frontend/*.html`, `frontend/css/`, `frontend/js/theme.js`, `frontend/assets/` |
+| Student 4: Khalid Elamin | @Khalid-X | Frontend API and auth integration, UI states, integration checks, README | `frontend/js/api.js`, `session.js`, `ui.js`, `ics.js`, `frontend/js/pages/`, `README.md`, `docs/MANUAL_TESTS.md` |
+
+Every member reviewed at least one other member's pull request.
+
+## AI-use statement
+
+See [docs/AI_USE.md](docs/AI_USE.md).
