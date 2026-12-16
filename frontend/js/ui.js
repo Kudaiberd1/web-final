@@ -61,6 +61,15 @@ export function clearFieldErrors(form) {
   form.querySelectorAll(".error").forEach((el) => (el.textContent = ""));
 }
 
+export function clearErrorsOnInput(form) {
+  form.addEventListener("input", (e) => {
+    if (!e.target.name) return;
+    e.target.removeAttribute("aria-invalid");
+    const slot = document.getElementById(`${e.target.name}-error`);
+    if (slot) slot.textContent = "";
+  });
+}
+
 export function showFieldErrors(form, errors) {
   let first = null;
   for (const [field, message] of Object.entries(errors)) {

@@ -1,6 +1,6 @@
 import { Meetups } from "../api.js";
 import { getUser, requireLogin } from "../session.js";
-import { busy, clearFieldErrors, formAlert, h, renderNav, showFieldErrors } from "../ui.js";
+import { busy, clearErrorsOnInput, clearFieldErrors, formAlert, h, renderNav, showFieldErrors } from "../ui.js";
 
 const pad = (n) => String(n).padStart(2, "0");
 const toLocalInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
@@ -12,6 +12,7 @@ async function init() {
   const range = document.getElementById("max_players_range");
   const id = new URLSearchParams(location.search).get("id");
 
+  clearErrorsOnInput(form);
   form.starts_at.min = toLocalInput(new Date());
   range.addEventListener("input", () => (form.max_players.value = range.value));
   form.max_players.addEventListener("input", () => (range.value = form.max_players.value));
@@ -22,6 +23,7 @@ async function init() {
 
   if (id) {
     document.getElementById("form-title").textContent = "Edit meetup";
+    document.title = "Edit meetup · TabletopMeet";
     submit.textContent = "Save changes";
     form.inert = true;
     formAlert(state, "Loading meetup…", "success");
@@ -36,6 +38,7 @@ async function init() {
       formAlert(state, "");
     } catch (err) {
       formAlert(state, err.message);
+      form.hidden = true;
       return;
     }
   }
