@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Log in · TabletopMeet</title>
+  <meta name="description" content="Plan board game meetups with friends on campus.">
+  <link rel="icon" href="/assets/favicon.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/css/styles.css">
+  <script src="/js/theme.js"></script>
+  <script type="module" src="/js/pages/login.js"></script>
+</head>
+<body>
+  <a class="skip-link" href="#main">Skip to content</a>
+  <header class="site-header">
+    <div class="container header-inner">
+      <a class="brand" href="/" aria-label="TabletopMeet home">
+        <img src="/assets/favicon.svg" alt="" width="34" height="34">
+        <span>Tabletop<b>Meet</b></span>
+      </a>
+      <nav class="main-nav" aria-label="Main">
+        <a href="/" data-nav="home">Meetups</a>
+        <a href="/my.html" data-nav="my" data-auth-only>My meetups</a>
+        <a href="/edit.html" class="btn btn-primary btn-sm" data-auth-only>+ New meetup</a>
+      </nav>
+      <div class="header-actions">
+        <button id="theme-toggle" class="icon-btn" type="button" aria-label="Dark mode" title="Toggle dark mode">
+          <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M12 3a9 9 0 1 0 9 9 7 7 0 0 1-9-9Z"/></svg>
+        </button>
+        <div id="auth-slot" class="auth-slot"></div>
+      </div>
+    </div>
+  </header>
+  <main id="main" class="container auth-page" tabindex="-1">
+    <div class="card auth-card">
+      <h1>Log in</h1>
+      <p class="muted">Welcome back! Ready for the next game?</p>
+      <div id="form-state"></div>
+      <form id="auth-form" novalidate>
+        <div class="field">
+          <label for="email">Email</label>
+          <input id="email" name="email" type="email" autocomplete="email" required aria-describedby="email-error">
+          <p class="error" id="email-error"></p>
+        </div>
+        <div class="field">
+          <label for="password">Password</label>
+          <input id="password" name="password" type="password" autocomplete="current-password" required aria-describedby="password-error">
+          <p class="error" id="password-error"></p>
+        </div>
+        <button class="btn btn-primary btn-block" type="submit">Log in</button>
+      </form>
+      <p class="muted center">No account? <a href="/register.html">Create one</a></p>
+      <details class="demo-hint">
+        <summary>Demo accounts</summary>
+        <p><code>alice@example.com</code>, <code>bob@example.com</code>, <code>admin@example.com</code>, password <code>Password123!</code></p>
+      </details>
+    </div>
+  </main>
+  <footer class="site-footer">
+    <div class="container">TabletopMeet · CSS 225 Web Programming final project · FastAPI + PostgreSQL + vanilla JS</div>
+  </footer>
+  <div id="toasts" class="toasts" role="status" aria-live="polite"></div>
+</body>
+</html>
