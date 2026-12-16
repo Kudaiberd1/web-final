@@ -1,12 +1,13 @@
 import { Auth } from "../api.js";
 import { getToken, saveSession } from "../session.js";
-import { busy, clearFieldErrors, formAlert, renderNav, safeNext, showFieldErrors } from "../ui.js";
+import { busy, clearErrorsOnInput, clearFieldErrors, formAlert, renderNav, safeNext, showFieldErrors } from "../ui.js";
 
 if (getToken()) location.replace("/");
 renderNav();
 
 const form = document.getElementById("auth-form");
 const state = document.getElementById("form-state");
+clearErrorsOnInput(form);
 
 form.addEventListener("submit", async (e) => {
   e.preventDefault();

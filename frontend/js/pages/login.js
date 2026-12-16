@@ -1,12 +1,13 @@
 import { Auth } from "../api.js";
 import { getToken, saveSession } from "../session.js";
-import { busy, clearFieldErrors, formAlert, renderNav, safeNext, showFieldErrors } from "../ui.js";
+import { busy, clearErrorsOnInput, clearFieldErrors, formAlert, renderNav, safeNext, showFieldErrors } from "../ui.js";
 
 if (getToken()) location.replace(safeNext());
 renderNav();
 
 const form = document.getElementById("auth-form");
 const state = document.getElementById("form-state");
+clearErrorsOnInput(form);
 const params = new URLSearchParams(location.search);
 if (params.has("logged_out")) formAlert(state, "You have been logged out.", "success");
 else if (params.has("next")) formAlert(state, "Please log in to continue.", "success");
