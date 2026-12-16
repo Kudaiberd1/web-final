@@ -192,7 +192,7 @@ See [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md) for the browser checklist.
 |---|---|---|---|
 | Student 1: Aibar Amangeldi | @amangeldiaibar | Database models, relationships, migrations, ERD, DB tests, demo data | `backend/app/models/`, `backend/app/db.py`, `backend/alembic/`, `backend/seed.py`, `backend/tests/test_db_constraints.py`, `docs/erd.*` |
 | Student 2: Kudaiberdi Zainiev (maintainer) | @Kudaiberd1 | Backend CRUD, business rules, ownership checks, API tests, repo setup, CI, code review and merging | `backend/app/{routers,schemas,services}/`, `security.py`, `deps.py`, `main.py`, `backend/tests/test_auth.py`, `test_meetups.py` |
-| Student 3: _TBD_ | _TBD_ | Frontend pages, forms, responsive styling, accessibility, dark mode | `frontend/*.html`, `frontend/css/`, `frontend/js/theme.js`, `frontend/assets/` |
+| Student 3: Alikhan Kuatov | @neAkN | Frontend pages, forms, responsive styling, accessibility, dark mode | `frontend/*.html`, `frontend/css/`, `frontend/js/theme.js`, `frontend/assets/` |
 | Student 4: Khalid Elamin | @Khalid-X | Frontend API and auth integration, UI states, integration checks, README | `frontend/js/api.js`, `session.js`, `ui.js`, `ics.js`, `frontend/js/pages/`, `README.md`, `docs/MANUAL_TESTS.md` |
 
 Every member reviewed at least one other member's pull request.
