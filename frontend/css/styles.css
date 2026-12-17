@@ -24,6 +24,7 @@
 }
 
 *, *::before, *::after { box-sizing: border-box; }
+[hidden] { display: none !important; }
 html { -webkit-text-size-adjust: 100%; scrollbar-color: var(--ink) var(--cream); }
 ::selection { background: var(--raspberry); color: #fff; }
 
@@ -144,7 +145,6 @@ body:not([data-auth="in"]) [data-auth-only] { display: none; }
   max-width: 440px; justify-self: center; width: 100%;
 }
 .next-card:hover { color: var(--ink); transform: rotate(1deg) translate(-3px, -4px); box-shadow: 10px 10px 0 var(--ink); }
-.next-card[hidden] { display: none; }
 .next-card .next-head { display: flex; justify-content: space-between; align-items: flex-start; gap: 1rem; }
 .next-card .next-title { font: 400 clamp(1.5rem, 2.4vw, 1.9rem)/1.05 var(--font-display); letter-spacing: -0.03em; }
 .next-card .next-text { margin: 0; color: var(--ink-2); font-size: 1.02rem; }
