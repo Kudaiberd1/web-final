@@ -1,5 +1,6 @@
 import { Meetups } from "../api.js";
 import { downloadIcs } from "../ics.js";
+import { icon } from "../icons.js";
 import { onLiveChange } from "../live.js";
 import { getUser } from "../session.js";
 import { avatar, busy, formatDate, h, relativeTime, renderNav, seats, showError, showFlash, statusBadge, toast } from "../ui.js";
@@ -56,7 +57,7 @@ function actions(m, user) {
   const isOrganizer = user && m.organizer.id === user.id;
   if (!m.is_past) {
     if (!user) list.push(h("a", { class: "btn btn-primary", href: `/login.html?next=${encodeURIComponent(location.pathname + location.search)}` }, "Log in to join"));
-    else if (!m.joined && !m.is_full) list.push(h("button", { class: "btn btn-primary", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.join(m.id), "You're in! See you at the table 🎲") }, "Join meetup"));
+    else if (!m.joined && !m.is_full) list.push(h("button", { class: "btn btn-primary", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.join(m.id), "You're in! See you at the table.") }, "Join meetup"));
     else if (!m.joined && m.is_full && m.waitlist_position)
       list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.leaveWaitlist(m.id), "You left the waitlist.") }, "Leave waitlist"));
     else if (!m.joined && m.is_full)
@@ -67,13 +68,13 @@ function actions(m, user) {
         const btn = e.currentTarget;
         if (await confirmDialog("Your seat will be given back to other players.", "Leave")) action(btn, () => Meetups.leave(m.id), "You left the meetup.");
       } }, "Leave meetup"));
-    list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: () => downloadIcs(m) }, "📅 Add to calendar"));
+    list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: () => downloadIcs(m) }, icon("calendar"), "Add to calendar"));
   }
   list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: async () => {
     try { await navigator.clipboard.writeText(location.href); toast("Link copied", "success"); } catch { toast("Copy failed — use the address bar", "error"); }
-  } }, "🔗 Copy link"));
+  } }, icon("link"), "Copy link"));
   if (m.can_manage) {
-    if (!m.is_past) list.push(h("a", { class: "btn btn-ghost", href: `/edit.html?id=${m.id}` }, "✏️ Edit"));
+    if (!m.is_past) list.push(h("a", { class: "btn btn-ghost", href: `/edit.html?id=${m.id}` }, icon("edit"), "Edit"));
     list.push(h("button", { class: "btn btn-danger-ghost", type: "button", onclick: async (e) => {
       const btn = e.currentTarget;
       if (!(await confirmDialog(`Delete “${m.title}”? All ${m.players_count} seats will be released.`, "Delete"))) return;
@@ -83,7 +84,7 @@ function actions(m, user) {
       } catch (err) {
         toast(err.message, "error");
       }
-    } }, "🗑 Delete"));
+    } }, icon("trash"), "Delete"));
   }
   return list;
 }
@@ -94,7 +95,7 @@ function render(m, animate = false, live = false) {
   current = m;
   if (promoted) {
     animate = true;
-    toast("A seat opened up. You're in! 🎉", "success");
+    toast("A seat opened up. You're in!", "success");
   }
   document.title = `${m.title} · TabletopMeet`;
   clearInterval(timer);

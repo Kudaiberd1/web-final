@@ -111,8 +111,8 @@ def _queue_promoted(db: Session, meetup: Meetup, user_ids: list[int]) -> None:
     queue(
         db,
         user_ids,
-        f"\U0001F389 A seat opened up in {describe(meetup)} and it's yours!\n"
-        f"\U0001F552 {local_time(meetup.starts_at)} \u00b7 \U0001F4CD {meetup.location}\n{meetup_link(meetup.id)}",
+        f"A seat opened up in {describe(meetup)} and it's yours!\n"
+        f"When: {local_time(meetup.starts_at)}\nWhere: {meetup.location}\n{meetup_link(meetup.id)}",
     )
 
 
@@ -209,8 +209,8 @@ def update_meetup(db: Session, user: User, meetup_id: int, data: MeetupIn) -> Me
     queue(
         db,
         others,
-        f"\u270F\uFE0F {describe(meetup)} was updated by the organiser.\n"
-        f"\U0001F552 {local_time(meetup.starts_at)} \u00b7 \U0001F4CD {meetup.location}\n{meetup_link(meetup_id)}",
+        f"{describe(meetup)} was updated by the organiser.\n"
+        f"When: {local_time(meetup.starts_at)}\nWhere: {meetup.location}\n{meetup_link(meetup_id)}",
     )
     _promote(db, meetup)
     db.commit()
@@ -223,7 +223,7 @@ def delete_meetup(db: Session, user: User, meetup_id: int) -> None:
     if not _can_manage(meetup, user):
         raise Forbidden("Only the organiser can delete this meetup")
     affected = [uid for uid in _player_ids(db, meetup_id) + _waiting_ids(db, meetup_id) if uid != user.id]
-    queue(db, affected, f"\u274C {describe(meetup)} on {local_time(meetup.starts_at)} was cancelled by the organiser.")
+    queue(db, affected, f"Cancelled: {describe(meetup)} on {local_time(meetup.starts_at)} was cancelled by the organiser.")
     db.delete(meetup)
     db.commit()
     events.publish(meetup_id, "deleted")
@@ -242,7 +242,7 @@ def join_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
         queue(
             db,
             [meetup.organizer_id],
-            f"\U0001F44B {user.username} joined {describe(meetup)} ({players + 1}/{meetup.max_players} players).\n{meetup_link(meetup_id)}",
+            f"{user.username} joined {describe(meetup)} ({players + 1}/{meetup.max_players} players).\n{meetup_link(meetup_id)}",
         )
     entry = _waitlist_entry(db, meetup_id, user.id)
     if entry is not None:
@@ -273,7 +273,7 @@ def leave_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
     queue(
         db,
         [meetup.organizer_id],
-        f"\U0001F6AA {user.username} left {describe(meetup)}."
+        f"{user.username} left {describe(meetup)}."
         + (f" {', '.join(names)} took the seat from the waitlist." if names else "")
         + f"\n{meetup_link(meetup_id)}",
     )

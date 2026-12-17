@@ -2,7 +2,7 @@
 
 Run with demo data (`python seed.py`). Use two browsers or one private window for two users.
 
-| # | Scenario | Expected | ✔ |
+| # | Scenario | Expected | Pass |
 |---|---|---|---|
 | 1 | Register a new account | Redirected to home, "Welcome" toast, name in header | |
 | 2 | Log in with a wrong password | "Incorrect email or password", password cleared | |

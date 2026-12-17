@@ -11,7 +11,7 @@ from app.models import Meetup, Notification, Participant, User
 from app.services.notify import claim_link_code, describe, local_time, meetup_link, queue
 
 HELP = (
-    "\U0001F3B2 TabletopMeet bot\n\n"
+    "TabletopMeet bot\n\n"
     "I remind you before your board game meetups and tell you when a seat opens up.\n\n"
     "/my – your upcoming meetups\n"
     "/stop – disconnect this chat\n\n"
@@ -64,23 +64,23 @@ def handle_update(db: Session, tg: Telegram, update_: dict) -> None:
 
     if command == "/start" and argument.strip():
         if (message.get("chat") or {}).get("type") != "private":
-            tg.send(chat_id, "🔒 Please open me in a private chat to connect your account.")
+            tg.send(chat_id, "Please open me in a private chat to connect your account.")
             return
         user = claim_link_code(db, argument.strip())
         if user is None:
             db.commit()
-            tg.send(chat_id, "⚠️ This link has expired or was already used. Open My meetups on the website and press Connect Telegram again.")
+            tg.send(chat_id, "This link has expired or was already used. Open My meetups on the website and press Connect Telegram again.")
             return
         if user.telegram_chat_id is not None and user.telegram_chat_id != chat_id:
             db.commit()
-            tg.send(chat_id, "🔒 This account is already connected to another Telegram chat. Disconnect it on the website first.")
+            tg.send(chat_id, "This account is already connected to another Telegram chat. Disconnect it on the website first.")
             return
         db.execute(update(User).where(User.telegram_chat_id == chat_id, User.id != user.id).values(telegram_chat_id=None))
         user.telegram_chat_id = chat_id
         db.commit()
         tg.send(
             chat_id,
-            f"✅ Connected to TabletopMeet as {user.username}.\n\n"
+            f"Connected to TabletopMeet as {user.username}.\n\n"
             f"I'll remind you {settings.reminder_minutes} minutes before each meetup, and message you when "
             "someone joins your meetup or a seat opens up for you.\n\n/my – your upcoming meetups",
         )
@@ -107,11 +107,10 @@ def handle_update(db: Session, tg: Telegram, update_: dict) -> None:
         if not rows:
             tg.send(chat_id, f"You have no upcoming meetups, {user.username}.\n{settings.public_url.rstrip('/')}")
             return
-        lines = [f"\U0001F3B2 Your upcoming meetups, {user.username}:"]
+        lines = [f"Your upcoming meetups, {user.username}:"]
         for meetup, count in rows:
             lines.append(
-                f"\n• {meetup.title} ({meetup.game})\n  \U0001F552 {local_time(meetup.starts_at)} · "
-                f"\U0001F4CD {meetup.location} · {count}/{meetup.max_players}\n  {meetup_link(meetup.id)}"
+                f"\n- {meetup.title} ({meetup.game})\n  When: {local_time(meetup.starts_at)}\n  Where: {meetup.location}\n  Players: {count}/{meetup.max_players}\n  {meetup_link(meetup.id)}"
             )
         tg.send(chat_id, "\n".join(lines))
         return
@@ -121,7 +120,7 @@ def handle_update(db: Session, tg: Telegram, update_: dict) -> None:
         if user is not None:
             user.telegram_chat_id = None
             db.commit()
-        tg.send(chat_id, "\U0001F44B Disconnected. You won't get reminders here any more.")
+        tg.send(chat_id, "Disconnected. You won't get reminders here any more.")
         return
 
     tg.send(chat_id, HELP)
@@ -145,8 +144,8 @@ def queue_reminders(db: Session, now: datetime | None = None) -> int:
         queue(
             db,
             [participant.user_id],
-            f"⏰ Reminder: {describe(meetup)} starts in {minutes} min.\n"
-            f"\U0001F552 {local_time(meetup.starts_at)} · \U0001F4CD {meetup.location}\n{meetup_link(meetup.id)}",
+            f"Reminder: {describe(meetup)} starts in {minutes} min.\n"
+            f"When: {local_time(meetup.starts_at)}\nWhere: {meetup.location}\n{meetup_link(meetup.id)}",
         )
         participant.reminded_at = now
     db.commit()
