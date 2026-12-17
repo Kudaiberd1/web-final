@@ -67,6 +67,11 @@ export const Meetups = {
   leaveWaitlist: (id) => api(`/meetups/${encodeURIComponent(id)}/waitlist`, { method: "DELETE" }),
 };
 
+export const Telegram = {
+  link: () => api("/telegram/link", { method: "POST" }),
+  unlink: () => api("/telegram/link", { method: "DELETE" }),
+};
+
 export const Auth = {
   login: (email, password) => api("/auth/login", { method: "POST", body: { email, password } }),
   register: (data) => api("/auth/register", { method: "POST", body: data }),

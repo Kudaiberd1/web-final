@@ -288,3 +288,9 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .waitlist-note { margin: .75rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: var(--warning-soft); font-size: .92rem; }
 .queue-no { min-width: 2.2rem; font-weight: 700; color: var(--muted); }
 @media (prefers-reduced-motion: reduce) { .live-dot::before, .live-flash { animation: none; } }
+
+.tg-card { display: flex; align-items: center; gap: 1rem; padding: 1rem 1.25rem; margin: 0 0 1.25rem; }
+.tg-card .tg-icon { flex: none; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: #229ed9; font-size: 1.3rem; }
+.tg-card .tg-text { flex: 1; }
+.tg-card .tg-text p { margin: .15rem 0 0; font-size: .92rem; }
+@media (max-width: 600px) { .tg-card { flex-wrap: wrap; } .tg-card .btn { width: 100%; } }

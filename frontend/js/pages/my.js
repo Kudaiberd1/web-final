@@ -1,6 +1,6 @@
-import { Meetups } from "../api.js";
+import { Auth, Meetups, Telegram } from "../api.js";
 import { requireLogin } from "../session.js";
-import { h, meetupCard, renderNav, showEmpty, showError, showLoading } from "../ui.js";
+import { busy, h, meetupCard, renderNav, showEmpty, showError, showLoading, toast } from "../ui.js";
 
 const EMPTY = {
   organizing: ["You are not hosting anything yet", "Pick a game, a place and a time.", () => h("a", { class: "btn btn-primary", href: "/edit.html" }, "+ Host a meetup")],
@@ -46,4 +46,59 @@ if (requireLogin()) {
     });
   });
   load(tabs[0]);
+  telegramCard();
+}
+
+async function telegramCard() {
+  const card = document.getElementById("telegram");
+  let watcher;
+
+  function render(linked) {
+    clearInterval(watcher);
+    card.hidden = false;
+    card.replaceChildren(
+      h("div", { class: "tg-icon", "aria-hidden": "true" }, "✈️"),
+      h("div", { class: "tg-text" },
+        h("strong", {}, linked ? "Telegram reminders are on" : "Get reminders in Telegram"),
+        h("p", { class: "muted" }, linked
+          ? "You'll get a message an hour before each meetup, and when a seat opens up for you."
+          : "A message an hour before your meetups, and the moment a waitlist seat is yours.")),
+      linked
+        ? h("button", { class: "btn btn-ghost btn-sm", type: "button", onclick: async (e) => {
+            try {
+              await busy(e.currentTarget, () => Telegram.unlink());
+              toast("Telegram disconnected.", "success");
+              render(false);
+            } catch (err) { toast(err.message, "error"); }
+          } }, "Disconnect")
+        : h("button", { class: "btn btn-primary btn-sm", type: "button", onclick: async (e) => {
+            try {
+              const { url } = await busy(e.currentTarget, () => Telegram.link());
+              window.open(url, "_blank", "noopener");
+              waitForLink();
+            } catch (err) { toast(err.message, "error"); }
+          } }, "Connect Telegram"),
+    );
+  }
+
+  function waitForLink() {
+    let tries = 0;
+    clearInterval(watcher);
+    watcher = setInterval(async () => {
+      tries += 1;
+      try {
+        if ((await Auth.me()).telegram_linked) {
+          render(true);
+          toast("Telegram connected! 🎉", "success");
+        }
+      } catch {}
+      if (tries > 60) clearInterval(watcher);
+    }, 3000);
+  }
+
+  try {
+    render((await Auth.me()).telegram_linked);
+  } catch {
+    card.hidden = true;
+  }
 }

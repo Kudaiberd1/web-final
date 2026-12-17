@@ -21,6 +21,7 @@ class UserOut(BaseModel):
     email: str
     username: str
     role: str
+    telegram_linked: bool = False
 
 
 class TokenOut(BaseModel):
