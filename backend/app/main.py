@@ -6,7 +6,7 @@ from fastapi.responses import JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from app.config import settings
-from app.routers import auth, meetups
+from app.routers import auth, events, meetups
 from app.services.errors import ServiceError
 
 app = FastAPI(title="Board Game Meetup Planner", version="1.0.0")
@@ -32,6 +32,7 @@ def health():
 
 app.include_router(auth.router)
 app.include_router(meetups.router)
+app.include_router(events.router)
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 if FRONTEND_DIR.is_dir():

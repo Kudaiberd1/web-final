@@ -1,4 +1,5 @@
 import { Meetups } from "../api.js";
+import { onLiveChange } from "../live.js";
 import { getUser } from "../session.js";
 import { h, meetupCard, renderNav, showEmpty, showError, showFlash, showLoading } from "../ui.js";
 
@@ -30,14 +31,17 @@ function params() {
   };
 }
 
-async function load() {
+async function load(quiet) {
+  quiet = quiet === true;
   const p = params();
   const qs = new URLSearchParams(Object.entries(p).filter(([k, v]) => v && !(k === "when" && v === "upcoming")));
   history.replaceState(null, "", qs.size ? `?${qs}` : location.pathname);
 
   const id = ++requestId;
-  showLoading(results);
-  count.textContent = "Loading meetups…";
+  if (!quiet) {
+    showLoading(results);
+    count.textContent = "Loading meetups…";
+  }
   try {
     const list = await Meetups.list(p);
     if (id !== requestId) return;
@@ -84,3 +88,8 @@ form.addEventListener("submit", (e) => {
   load();
 });
 form.addEventListener("reset", () => setTimeout(load));
+
+onLiveChange(() => {
+  clearTimeout(debounce);
+  debounce = setTimeout(() => load(true), 300);
+});

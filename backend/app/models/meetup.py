@@ -33,3 +33,9 @@ class Meetup(Base):
         passive_deletes=True,
         order_by="Participant.joined_at",
     )
+    waitlist: Mapped[list["WaitlistEntry"]] = relationship(
+        back_populates="meetup",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        order_by="WaitlistEntry.id",
+    )

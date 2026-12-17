@@ -278,3 +278,13 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+.live-dot { display: none; margin-left: .6rem; padding: .1rem .5rem .1rem .45rem; border-radius: 999px; font-size: .72rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--success, #1f8a4c); background: color-mix(in srgb, currentColor 12%, transparent); vertical-align: middle; }
+.live-dot::before { content: ""; display: inline-block; width: 7px; height: 7px; margin-right: .35rem; border-radius: 50%; background: currentColor; vertical-align: middle; animation: live-pulse 1.6s ease-in-out infinite; }
+.is-live .live-dot { display: inline-block; }
+@keyframes live-pulse { 50% { opacity: .25; } }
+.live-flash { animation: live-flash 1.2s ease-out; }
+@keyframes live-flash { from { box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 60%, transparent); } }
+.waitlist-note { margin: .75rem 0 0; padding: .55rem .8rem; border-radius: 10px; background: var(--warning-soft); font-size: .92rem; }
+.queue-no { min-width: 2.2rem; font-weight: 700; color: var(--muted); }
+@media (prefers-reduced-motion: reduce) { .live-dot::before, .live-flash { animation: none; } }

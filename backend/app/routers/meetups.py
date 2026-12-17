@@ -58,3 +58,13 @@ def join_meetup(meetup_id: int, db: Session = Depends(get_db), user: User = Depe
 @router.delete("/meetups/{meetup_id}/join", response_model=MeetupDetailOut)
 def leave_meetup(meetup_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
     return svc.leave_meetup(db, user, meetup_id)
+
+
+@router.post("/meetups/{meetup_id}/waitlist", response_model=MeetupDetailOut, status_code=status.HTTP_201_CREATED)
+def join_waitlist(meetup_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return svc.join_waitlist(db, user, meetup_id)
+
+
+@router.delete("/meetups/{meetup_id}/waitlist", response_model=MeetupDetailOut)
+def leave_waitlist(meetup_id: int, db: Session = Depends(get_db), user: User = Depends(get_current_user)):
+    return svc.leave_waitlist(db, user, meetup_id)
