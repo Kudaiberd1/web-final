@@ -294,3 +294,16 @@ input[aria-invalid="true"], textarea[aria-invalid="true"] { border-color: var(--
 .tg-card .tg-text { flex: 1; }
 .tg-card .tg-text p { margin: .15rem 0 0; font-size: .92rem; }
 @media (max-width: 600px) { .tg-card { flex-wrap: wrap; } .tg-card .btn { width: 100%; } }
+
+.icon-svg { flex: none; vertical-align: -0.2em; }
+.btn .icon-svg { vertical-align: middle; }
+.btn { gap: .45rem; }
+.back-link { display: inline-flex; align-items: center; gap: .35rem; }
+.meta-row { display: inline-flex; align-items: center; gap: .4rem; }
+.meta-row .icon-svg { color: var(--primary); }
+.state .icon { color: var(--primary); }
+.state-error .icon { color: var(--danger); }
+.toast { display: flex; align-items: center; gap: .55rem; }
+.die svg { display: block; width: 1em; height: 1em; }
+.tg-card .tg-icon { color: #fff; }
+.tg-card .tg-icon .icon-svg { margin-left: -2px; }

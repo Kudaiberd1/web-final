@@ -128,20 +128,20 @@ erDiagram
 |---|---|---|---|
 | POST | `/api/auth/register` | – | Create an account; returns a JWT |
 | POST | `/api/auth/login` | – | Log in; returns a JWT |
-| GET | `/api/auth/me` | ✔ | Current user |
+| GET | `/api/auth/me` | yes | Current user |
 | GET | `/api/meetups` | optional | List with filters `q, game, location, when, only_open, scope` |
 | GET | `/api/games` | – | Distinct game names |
-| POST | `/api/meetups` | ✔ | Create; the organiser is auto-joined |
+| POST | `/api/meetups` | yes | Create; the organiser is auto-joined |
 | GET | `/api/meetups/{id}` | optional | Details + participants + waitlist |
 | PUT | `/api/meetups/{id}` | organiser/admin | Update |
 | DELETE | `/api/meetups/{id}` | organiser/admin | Delete |
-| POST | `/api/meetups/{id}/join` | ✔ | Join (409 if full, past or duplicate) |
-| DELETE | `/api/meetups/{id}/join` | ✔ | Leave; the first person on the waitlist takes the seat |
-| POST | `/api/meetups/{id}/waitlist` | ✔ | Join the waitlist (409 if seats are free, past or duplicate) |
-| DELETE | `/api/meetups/{id}/waitlist` | ✔ | Leave the waitlist |
+| POST | `/api/meetups/{id}/join` | yes | Join (409 if full, past or duplicate) |
+| DELETE | `/api/meetups/{id}/join` | yes | Leave; the first person on the waitlist takes the seat |
+| POST | `/api/meetups/{id}/waitlist` | yes | Join the waitlist (409 if seats are free, past or duplicate) |
+| DELETE | `/api/meetups/{id}/waitlist` | yes | Leave the waitlist |
 | GET | `/api/events` | – | Server-Sent Events stream: `{"meetup_id", "type"}` on every change |
-| POST | `/api/telegram/link` | ✔ | One-time `t.me/<bot>?start=<code>` link (503 if the bot is not configured) |
-| DELETE | `/api/telegram/link` | ✔ | Disconnect Telegram |
+| POST | `/api/telegram/link` | yes | One-time `t.me/<bot>?start=<code>` link (503 if the bot is not configured) |
+| DELETE | `/api/telegram/link` | yes | Disconnect Telegram |
 
 Interactive docs: <http://localhost:8000/docs> · deployed: <https://tabletop.campus.codes/docs>
 

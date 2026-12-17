@@ -1,5 +1,6 @@
 import { Auth, Meetups, Telegram } from "../api.js";
 import { requireLogin } from "../session.js";
+import { icon } from "../icons.js";
 import { busy, h, meetupCard, renderNav, showEmpty, showError, showLoading, toast } from "../ui.js";
 
 const EMPTY = {
@@ -57,7 +58,7 @@ async function telegramCard() {
     clearInterval(watcher);
     card.hidden = false;
     card.replaceChildren(
-      h("div", { class: "tg-icon", "aria-hidden": "true" }, "✈️"),
+      h("div", { class: "tg-icon" }, icon("send", { size: 22 })),
       h("div", { class: "tg-text" },
         h("strong", {}, linked ? "Telegram reminders are on" : "Get reminders in Telegram"),
         h("p", { class: "muted" }, linked
@@ -89,7 +90,7 @@ async function telegramCard() {
       try {
         if ((await Auth.me()).telegram_linked) {
           render(true);
-          toast("Telegram connected! 🎉", "success");
+          toast("Telegram connected.", "success");
         }
       } catch {}
       if (tries > 60) clearInterval(watcher);

@@ -1,3 +1,4 @@
+import { icon } from "./icons.js";
 import { getUser, logout } from "./session.js";
 
 export function h(tag, attrs = {}, ...children) {
@@ -22,14 +23,14 @@ export function showLoading(container, count = 6) {
 
 export function showEmpty(container, title, text, action) {
   container.setAttribute("aria-busy", "false");
-  container.replaceChildren(h("div", { class: "state" }, h("span", { class: "icon", "aria-hidden": "true" }, "🎲"), h("h3", {}, title), h("p", {}, text), action || null));
+  container.replaceChildren(h("div", { class: "state" }, h("span", { class: "icon" }, icon("dice", { size: 44 })), h("h3", {}, title), h("p", {}, text), action || null));
 }
 
 export function showError(container, message, onRetry) {
   container.setAttribute("aria-busy", "false");
   container.replaceChildren(
     h("div", { class: "state state-error", role: "alert" },
-      h("span", { class: "icon", "aria-hidden": "true" }, "⚠️"),
+      h("span", { class: "icon" }, icon("alert", { size: 44 })),
       h("h3", {}, "Something went wrong"),
       h("p", {}, message),
       onRetry ? h("button", { class: "btn btn-ghost", type: "button", onclick: onRetry }, "Try again") : null),
@@ -39,7 +40,7 @@ export function showError(container, message, onRetry) {
 export function toast(message, type = "info") {
   const box = document.getElementById("toasts");
   if (!box) return;
-  const t = h("div", { class: `toast toast-${type}` }, message);
+  const t = h("div", { class: `toast toast-${type}` }, icon(type === "success" ? "check" : type === "error" ? "alert" : "info"), h("span", {}, message));
   box.append(t);
   setTimeout(() => t.remove(), 4000);
 }
@@ -117,8 +118,8 @@ export function seats(meetup, { big = false } = {}) {
 
 export function statusBadge(m) {
   if (m.is_past) return h("span", { class: "badge badge-past" }, "Finished");
-  if (m.can_manage && m.joined) return h("span", { class: "badge badge-host" }, "★ Hosting");
-  if (m.joined) return h("span", { class: "badge badge-joined" }, "✓ Joined");
+  if (m.can_manage && m.joined) return h("span", { class: "badge badge-host" }, icon("star", { size: 13 }), "Hosting");
+  if (m.joined) return h("span", { class: "badge badge-joined" }, icon("check", { size: 13 }), "Joined");
   if (m.is_full) return h("span", { class: "badge badge-full" }, "Full");
   return h("span", { class: "badge badge-open" }, `${m.spots_left} seat${m.spots_left === 1 ? "" : "s"} left`);
 }
@@ -128,9 +129,9 @@ export function meetupCard(m) {
     h("div", { class: "card-top" }, h("span", { class: "badge badge-game" }, m.game), statusBadge(m)),
     h("h3", {}, h("a", { href: `/meetup.html?id=${m.id}` }, m.title)),
     h("div", { class: "meta" },
-      h("span", {}, "🗓 ", h("time", { datetime: m.starts_at }, formatDate(m.starts_at)), ` · ${relativeTime(m.starts_at)}`),
-      h("span", {}, "📍 ", m.location),
-      h("span", {}, "👤 Hosted by ", m.organizer.username)),
+      h("span", { class: "meta-row" }, icon("calendar", { size: 15 }), h("span", {}, h("time", { datetime: m.starts_at }, formatDate(m.starts_at)), ` · ${relativeTime(m.starts_at)}`)),
+      h("span", { class: "meta-row" }, icon("pin", { size: 15 }), m.location),
+      h("span", { class: "meta-row" }, icon("user", { size: 15 }), "Hosted by ", m.organizer.username)),
     h("div", { class: "card-bottom" }, seats(m), h("span", { class: "muted" }, `${m.players_count}/${m.max_players}`)),
   );
 }
