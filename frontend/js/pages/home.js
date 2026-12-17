@@ -1,7 +1,8 @@
 import { Meetups } from "../api.js";
 import { onLiveChange } from "../live.js";
 import { getUser } from "../session.js";
-import { h, meetupCard, renderNav, showEmpty, showError, showFlash, showLoading } from "../ui.js";
+import { icon } from "../icons.js";
+import { formatDate, h, meetupCard, relativeTime, renderNav, seats, showEmpty, showError, showFlash, showLoading } from "../ui.js";
 
 renderNav("home");
 showFlash();
@@ -75,6 +76,32 @@ async function loadGames(selected) {
   }
 }
 
+const nextCard = document.getElementById("next-up");
+
+async function loadNext() {
+  try {
+    const [m] = await Meetups.list({ only_open: true });
+    nextCard.removeAttribute("aria-busy");
+    if (!m) {
+      nextCard.href = getUser() ? "/edit.html" : "/register.html";
+      nextCard.replaceChildren(
+        h("span", { class: "next-head" }, h("strong", { class: "next-title" }, "No open tables yet"), h("span", { class: "icon-circle" }, icon("dice"))),
+        h("p", { class: "next-text" }, "Be the first to host a game night this week."),
+      );
+      return;
+    }
+    nextCard.href = `/meetup.html?id=${m.id}`;
+    nextCard.setAttribute("aria-label", `Next free seat: ${m.title}, ${formatDate(m.starts_at)}, ${m.location}`);
+    nextCard.replaceChildren(
+      h("span", { class: "next-head" }, h("strong", { class: "next-title" }, m.title), h("span", { class: "icon-circle" }, icon("dice"))),
+      h("p", { class: "next-text" }, `Next free seat: ${m.game}, ${relativeTime(m.starts_at)} at ${m.location}.`),
+      h("span", { class: "next-foot" }, seats(m), h("span", { class: "mono" }, `${m.spots_left} of ${m.max_players} free`)),
+    );
+  } catch {
+    nextCard.hidden = true;
+  }
+}
+
 const selectedGame = readUrl();
 await loadGames(selectedGame);
 load();
@@ -89,7 +116,12 @@ form.addEventListener("submit", (e) => {
 });
 form.addEventListener("reset", () => setTimeout(load));
 
+loadNext();
+
 onLiveChange(() => {
   clearTimeout(debounce);
-  debounce = setTimeout(() => load(true), 300);
+  debounce = setTimeout(() => {
+    load(true);
+    loadNext();
+  }, 300);
 });
