@@ -13,6 +13,11 @@ class Settings(BaseSettings):
     jwt_algorithm: str = "HS256"
     jwt_expire_minutes: int = 720
     cors_origins: str = ""
+    public_url: str = "http://localhost:8000"
+    telegram_bot_token: str = ""
+    telegram_bot_username: str = ""
+    reminder_minutes: int = 60
+    utc_offset_hours: int = 5
 
     @property
     def cors_origin_list(self) -> list[str]:

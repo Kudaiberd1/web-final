@@ -1,13 +1,14 @@
 from datetime import datetime, timezone
 from typing import Literal
 
-from sqlalchemy import func, select
+from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
 from app.models import Meetup, Participant, User, WaitlistEntry
 from app.schemas.meetup import MeetupDetailOut, MeetupIn, MeetupOut, ParticipantOut, PlayerOut, WaitlistOut
 from app.services import events
+from app.services.notify import describe, local_time, meetup_link, queue
 from app.services.errors import Conflict, Forbidden, NotFound
 
 When = Literal["upcoming", "past", "all"]
@@ -90,18 +91,37 @@ def _waitlist_entry(db: Session, meetup_id: int, user_id: int) -> WaitlistEntry 
     return db.scalar(select(WaitlistEntry).where(WaitlistEntry.meetup_id == meetup_id, WaitlistEntry.user_id == user_id))
 
 
-def _promote(db: Session, meetup: Meetup) -> int:
+def _promote(db: Session, meetup: Meetup) -> list[int]:
     free = meetup.max_players - _count(db, meetup.id)
     if free <= 0:
-        return 0
-    queue = db.scalars(
+        return []
+    line = db.scalars(
         select(WaitlistEntry).where(WaitlistEntry.meetup_id == meetup.id).order_by(WaitlistEntry.id).limit(free)
     ).all()
-    for entry in queue:
+    for entry in line:
         db.add(Participant(meetup_id=meetup.id, user_id=entry.user_id))
         db.delete(entry)
     db.flush()
-    return len(queue)
+    promoted = [entry.user_id for entry in line]
+    _queue_promoted(db, meetup, promoted)
+    return promoted
+
+
+def _queue_promoted(db: Session, meetup: Meetup, user_ids: list[int]) -> None:
+    queue(
+        db,
+        user_ids,
+        f"\U0001F389 A seat opened up in {describe(meetup)} and it's yours!\n"
+        f"\U0001F552 {local_time(meetup.starts_at)} \u00b7 \U0001F4CD {meetup.location}\n{meetup_link(meetup.id)}",
+    )
+
+
+def _player_ids(db: Session, meetup_id: int) -> list[int]:
+    return list(db.scalars(select(Participant.user_id).where(Participant.meetup_id == meetup_id)))
+
+
+def _waiting_ids(db: Session, meetup_id: int) -> list[int]:
+    return list(db.scalars(select(WaitlistEntry.user_id).where(WaitlistEntry.meetup_id == meetup_id)))
 
 
 def list_meetups(
@@ -179,9 +199,19 @@ def update_meetup(db: Session, user: User, meetup_id: int, data: MeetupIn) -> Me
     players = _count(db, meetup_id)
     if data.max_players < players:
         raise Conflict(f"Player limit cannot be lower than the {players} players already joined")
+    old_start = meetup.starts_at
     for field, value in data.model_dump().items():
         setattr(meetup, field, value)
     db.flush()
+    if meetup.starts_at != old_start:
+        db.execute(update(Participant).where(Participant.meetup_id == meetup_id).values(reminded_at=None))
+    others = [uid for uid in _player_ids(db, meetup_id) if uid != user.id]
+    queue(
+        db,
+        others,
+        f"\u270F\uFE0F {describe(meetup)} was updated by the organiser.\n"
+        f"\U0001F552 {local_time(meetup.starts_at)} \u00b7 \U0001F4CD {meetup.location}\n{meetup_link(meetup_id)}",
+    )
     _promote(db, meetup)
     db.commit()
     events.publish(meetup_id, "updated")
@@ -192,6 +222,8 @@ def delete_meetup(db: Session, user: User, meetup_id: int) -> None:
     meetup = _lock(db, meetup_id)
     if not _can_manage(meetup, user):
         raise Forbidden("Only the organiser can delete this meetup")
+    affected = [uid for uid in _player_ids(db, meetup_id) + _waiting_ids(db, meetup_id) if uid != user.id]
+    queue(db, affected, f"\u274C {describe(meetup)} on {local_time(meetup.starts_at)} was cancelled by the organiser.")
     db.delete(meetup)
     db.commit()
     events.publish(meetup_id, "deleted")
@@ -203,8 +235,15 @@ def join_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
         raise Conflict("This meetup has already started")
     if db.scalar(select(Participant.id).where(Participant.meetup_id == meetup_id, Participant.user_id == user.id)):
         raise Conflict("You have already joined this meetup")
-    if _count(db, meetup_id) >= meetup.max_players:
+    players = _count(db, meetup_id)
+    if players >= meetup.max_players:
         raise Conflict("This meetup is full")
+    if meetup.organizer_id != user.id:
+        queue(
+            db,
+            [meetup.organizer_id],
+            f"\U0001F44B {user.username} joined {describe(meetup)} ({players + 1}/{meetup.max_players} players).\n{meetup_link(meetup_id)}",
+        )
     entry = _waitlist_entry(db, meetup_id, user.id)
     if entry is not None:
         db.delete(entry)
@@ -229,7 +268,15 @@ def leave_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
         raise NotFound("You are not a participant of this meetup")
     db.delete(seat)
     db.flush()
-    _promote(db, meetup)
+    promoted = _promote(db, meetup)
+    names = list(db.scalars(select(User.username).where(User.id.in_(promoted)))) if promoted else []
+    queue(
+        db,
+        [meetup.organizer_id],
+        f"\U0001F6AA {user.username} left {describe(meetup)}."
+        + (f" {', '.join(names)} took the seat from the waitlist." if names else "")
+        + f"\n{meetup_link(meetup_id)}",
+    )
     db.commit()
     events.publish(meetup_id, "left")
     return _detail(db, meetup_id, user)
