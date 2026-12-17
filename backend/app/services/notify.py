@@ -1,6 +1,4 @@
-import hashlib
-import hmac
-import time
+import secrets
 from datetime import datetime, timedelta, timezone
 from typing import Iterable
 
@@ -34,22 +32,22 @@ def queue(db: Session, user_ids: Iterable[int], text: str) -> None:
         db.add(Notification(user_id=user_id, text=text))
 
 
-def _sign(body: str) -> str:
-    return hmac.new(settings.jwt_secret.encode(), f"telegram:{body}".encode(), hashlib.sha256).hexdigest()[:24]
+def issue_link_code(db: Session, user: User) -> str:
+    code = secrets.token_urlsafe(24)
+    user.telegram_link_code = code
+    user.telegram_link_expires_at = datetime.now(timezone.utc) + timedelta(seconds=LINK_TTL_SECONDS)
+    db.commit()
+    return code
 
 
-def make_link_token(user_id: int, now: float | None = None) -> str:
-    body = f"{user_id}_{int((now or time.time()) + LINK_TTL_SECONDS)}"
-    return f"{body}_{_sign(body)}"
-
-
-def read_link_token(token: str, now: float | None = None) -> int | None:
-    parts = token.split("_")
-    if len(parts) != 3 or not all(parts):
+def claim_link_code(db: Session, code: str) -> User | None:
+    if not code or len(code) > 64:
         return None
-    user_id, expires, signature = parts
-    if not hmac.compare_digest(signature, _sign(f"{user_id}_{expires}")):
+    user = db.scalar(select(User).where(User.telegram_link_code == code).with_for_update())
+    if user is None:
         return None
-    if not (user_id.isdigit() and expires.isdigit()) or int(expires) < (now or time.time()):
-        return None
-    return int(user_id)
+    expired = user.telegram_link_expires_at is None or user.telegram_link_expires_at < datetime.now(timezone.utc)
+    user.telegram_link_code = None
+    user.telegram_link_expires_at = None
+    db.flush()
+    return None if expired else user

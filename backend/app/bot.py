@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 from app.config import settings
 from app.db import SessionLocal
 from app.models import Meetup, Notification, Participant, User
-from app.services.notify import describe, local_time, meetup_link, queue, read_link_token
+from app.services.notify import claim_link_code, describe, local_time, meetup_link, queue
 
 HELP = (
     "\U0001F3B2 TabletopMeet bot\n\n"
@@ -63,10 +63,17 @@ def handle_update(db: Session, tg: Telegram, update_: dict) -> None:
     command = command.split("@")[0].lower()
 
     if command == "/start" and argument.strip():
-        user_id = read_link_token(argument.strip())
-        user = db.get(User, user_id) if user_id is not None else None
+        if (message.get("chat") or {}).get("type") != "private":
+            tg.send(chat_id, "🔒 Please open me in a private chat to connect your account.")
+            return
+        user = claim_link_code(db, argument.strip())
         if user is None:
-            tg.send(chat_id, "⚠️ This link has expired or is invalid. Open My meetups on the website and press Connect Telegram again.")
+            db.commit()
+            tg.send(chat_id, "⚠️ This link has expired or was already used. Open My meetups on the website and press Connect Telegram again.")
+            return
+        if user.telegram_chat_id is not None and user.telegram_chat_id != chat_id:
+            db.commit()
+            tg.send(chat_id, "🔒 This account is already connected to another Telegram chat. Disconnect it on the website first.")
             return
         db.execute(update(User).where(User.telegram_chat_id == chat_id, User.id != user.id).values(telegram_chat_id=None))
         user.telegram_chat_id = chat_id

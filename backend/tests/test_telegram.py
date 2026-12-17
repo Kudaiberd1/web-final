@@ -1,12 +1,12 @@
 from datetime import datetime, timedelta, timezone
 
 import pytest
-from sqlalchemy import select
+from sqlalchemy import select, update
 
 from app.bot import TelegramError, flush_outbox, handle_update, queue_reminders
 from app.config import settings
 from app.models import Notification, User
-from app.services.notify import make_link_token, read_link_token
+from app.services.notify import issue_link_code
 from tests.test_meetups import create
 
 
@@ -21,28 +21,55 @@ class FakeTelegram:
         self.sent.append((chat_id, text))
 
 
-def message(chat_id, text):
-    return {"update_id": 1, "message": {"chat": {"id": chat_id}, "text": text}}
+def message(chat_id, text, chat_type="private"):
+    return {"update_id": 1, "message": {"chat": {"id": chat_id, "type": chat_type}, "text": text}}
 
 
 def user_id(db, name):
     return db.scalar(select(User.id).where(User.username == name))
 
 
+def code_for(db, name):
+    return issue_link_code(db, db.get(User, user_id(db, name)))
+
+
 def link(db, name, chat_id):
-    handle_update(db, FakeTelegram(), message(chat_id, f"/start {make_link_token(user_id(db, name))}"))
+    handle_update(db, FakeTelegram(), message(chat_id, f"/start {code_for(db, name)}"))
 
 
 def pending(db, name):
     return [n.text for n in db.scalars(select(Notification).where(Notification.user_id == user_id(db, name)))]
 
 
-def test_link_token_is_signed_and_expires():
-    token = make_link_token(7, now=1000)
-    assert read_link_token(token, now=1500) == 7
-    assert read_link_token(token, now=1000 + 16 * 60) is None
-    assert read_link_token(token.replace("7_", "8_", 1), now=1500) is None
-    assert read_link_token("garbage", now=1500) is None
+def test_link_code_is_single_use(client, register, db):
+    register("alice")
+    code = code_for(db, "alice")
+    tg = FakeTelegram()
+    handle_update(db, tg, message(111, f"/start {code}"))
+    assert "Connected" in tg.sent[-1][1]
+    handle_update(db, tg, message(999, f"/start {code}"))
+    assert "already used" in tg.sent[-1][1]
+    db.expire_all()
+    assert db.scalar(select(User.telegram_chat_id).where(User.username == "alice")) == 111
+
+
+def test_expired_code_group_chat_and_takeover_are_rejected(client, register, db):
+    register("alice")
+    tg = FakeTelegram()
+    code = code_for(db, "alice")
+    db.execute(update(User).where(User.username == "alice").values(telegram_link_expires_at=datetime.now(timezone.utc) - timedelta(minutes=1)))
+    db.commit()
+    handle_update(db, tg, message(111, f"/start {code}"))
+    assert "expired" in tg.sent[-1][1]
+
+    handle_update(db, tg, message(-500, f"/start {code_for(db, 'alice')}", chat_type="group"))
+    assert "private chat" in tg.sent[-1][1]
+
+    link(db, "alice", 111)
+    handle_update(db, tg, message(222, f"/start {code_for(db, 'alice')}"))
+    assert "already connected to another" in tg.sent[-1][1]
+    db.expire_all()
+    assert db.scalar(select(User.telegram_chat_id).where(User.username == "alice")) == 111
 
 
 def test_link_endpoint(client, register, monkeypatch):
@@ -53,14 +80,16 @@ def test_link_endpoint(client, register, monkeypatch):
     monkeypatch.setattr(settings, "telegram_bot_username", "tabletop_test_bot")
     res = client.post("/api/telegram/link", headers=alice)
     assert res.status_code == 200
-    assert res.json()["url"].startswith("https://t.me/tabletop_test_bot?start=1_")
+    assert res.json()["url"].startswith("https://t.me/tabletop_test_bot?start=")
+    first = res.json()["url"]
+    assert client.post("/api/telegram/link", headers=alice).json()["url"] != first
 
 
 def test_start_my_and_stop_commands(client, register, db):
     alice = register("alice")
     create(client, alice, title="Azul evening")
     tg = FakeTelegram()
-    handle_update(db, tg, message(555, f"/start {make_link_token(user_id(db, 'alice'))}"))
+    handle_update(db, tg, message(555, f"/start {code_for(db, 'alice')}"))
     assert "Connected to TabletopMeet as alice" in tg.sent[-1][1]
     assert client.get("/api/auth/me", headers=alice).json()["telegram_linked"] is True
 
@@ -75,8 +104,8 @@ def test_start_my_and_stop_commands(client, register, db):
 def test_invalid_start_link_is_rejected(client, register, db):
     register("alice")
     tg = FakeTelegram()
-    handle_update(db, tg, message(555, "/start 1_9999999999_forged"))
-    assert "expired or is invalid" in tg.sent[-1][1]
+    handle_update(db, tg, message(555, "/start forged-code"))
+    assert "expired or was already used" in tg.sent[-1][1]
     assert db.scalar(select(User.telegram_chat_id).where(User.username == "alice")) is None
 
 
