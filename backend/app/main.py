@@ -11,6 +11,14 @@ from app.services.errors import ServiceError
 
 app = FastAPI(title="Board Game Meetup Planner", version="1.0.0")
 
+
+class FrontendFiles(StaticFiles):
+    async def get_response(self, path, scope):
+        response = await super().get_response(path, scope)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
 if settings.cors_origin_list:
     app.add_middleware(
         CORSMiddleware,
@@ -36,4 +44,4 @@ app.include_router(events.router)
 
 FRONTEND_DIR = Path(__file__).resolve().parents[2] / "frontend"
 if FRONTEND_DIR.is_dir():
-    app.mount("/", StaticFiles(directory=FRONTEND_DIR, html=True), name="frontend")
+    app.mount("/", FrontendFiles(directory=FRONTEND_DIR, html=True), name="frontend")
