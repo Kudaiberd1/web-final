@@ -29,6 +29,11 @@ already started, even when several people click **Join** at the same moment.
   locked transaction, so a seat is never lost or given twice.
 - **Live updates (Server-Sent Events).** Seat counts, players and the waitlist update in every open
   browser the moment anything changes, with no reload. A promoted player sees "A seat opened up. You're in!".
+- **Telegram reminder bot.** Connect Telegram from "My meetups" (a single-use, 15-minute link). The bot
+  reminds every player an hour before a meetup, tells you the moment a waitlist seat is yours, tells the
+  organiser who joined or left, and tells players about edits and cancellations. Commands: `/my`, `/stop`.
+  Messages are written to a `notifications` table in the same transaction as the change (an *outbox*),
+  and a separate `bot` container sends them, so a Telegram outage never breaks the website.
 - "My meetups": Hosting, Joined and History tabs.
 - Loading skeletons, empty states, error states with retry, toasts and field-level validation messages.
 - Extras: dark mode, live countdown, **Add to calendar (.ics)**, copy link, responsive layout,
@@ -102,11 +107,18 @@ erDiagram
     int user_id FK
     timestamptz joined_at
   }
+  USERS ||--o{ NOTIFICATIONS : receives
   WAITLIST_ENTRIES {
     int id PK
     int meetup_id FK
     int user_id FK
     timestamptz created_at
+  }
+  NOTIFICATIONS {
+    int id PK
+    int user_id FK
+    text text
+    timestamptz sent_at
   }
 ```
 
@@ -128,6 +140,8 @@ erDiagram
 | POST | `/api/meetups/{id}/waitlist` | ✔ | Join the waitlist (409 if seats are free, past or duplicate) |
 | DELETE | `/api/meetups/{id}/waitlist` | ✔ | Leave the waitlist |
 | GET | `/api/events` | – | Server-Sent Events stream: `{"meetup_id", "type"}` on every change |
+| POST | `/api/telegram/link` | ✔ | One-time `t.me/<bot>?start=<code>` link (503 if the bot is not configured) |
+| DELETE | `/api/telegram/link` | ✔ | Disconnect Telegram |
 
 Interactive docs: <http://localhost:8000/docs> · deployed: <https://tabletop.campus.codes/docs>
 
@@ -141,6 +155,10 @@ docker compose up --build
 ```
 
 Open <http://localhost:8000>. This runs migrations and loads demo data automatically.
+
+Optional Telegram bot: create a bot with [@BotFather](https://t.me/BotFather), put `TELEGRAM_BOT_TOKEN`
+and `TELEGRAM_BOT_USERNAME` in `.env`, and run `docker compose up -d`. Without a token the `bot`
+container stays idle and the rest of the app works normally.
 
 ### Option B: Local Python + PostgreSQL in Docker
 
@@ -181,13 +199,15 @@ cd backend
 pytest -v
 ```
 
-There are 34 tests. They cover registration and login (success, duplicates, wrong password),
+There are 43 tests. They cover registration and login (success, duplicates, wrong password),
 protected requests without a token or with a forged one, Argon2 hashing, meetup CRUD, another
 user's edit or delete rejected (403), invalid input rejected (422), duplicate, full and past joins
 rejected (409), leave and rejoin, the organiser not being able to leave, filters, database
 constraints, migrations staying in sync with the models, and **10 concurrent joins competing for
 the last seat, where exactly one wins** (`SELECT … FOR UPDATE`), the waitlist (positions,
-duplicates, promotion on leave and on a raised limit) and the live event feed. CI runs the same suite on every
+duplicates, promotion on leave and on a raised limit), the live event feed, and the Telegram bot
+(single-use link codes, private chats only, reminders sent once, outbox delivery, blocked users unlinked)
+using a fake Telegram client. CI runs the same suite on every
 push and pull request.
 
 See [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md) for the browser checklist.
