@@ -1,6 +1,6 @@
 # TabletopMeet — Board Game Meetup Planner
 
-CSS 225 Web Programming Fundamentals · Final project · **Topic 26**
+CSS 225 Web Programming Fundamentals · Final project · **Topic 26** · Live: <https://tabletop.campus.codes>
 
 Students organise board game meetups (game, place, time, player limit), and other students
 join or leave them. The organiser takes the first seat and counts toward the limit. The
@@ -24,6 +24,11 @@ already started, even when several people click **Join** at the same moment.
   past meetups; the organiser cannot leave; the limit cannot drop below current players.
 - Filters by search text, game, location, upcoming/past/all and "free seats only". Filters are
   kept in the URL so a view can be shared.
+- **Waitlist with automatic promotion.** A full meetup offers "Join waitlist". When a player leaves,
+  or the organiser raises the limit, the first person in line gets the seat automatically, in the same
+  locked transaction, so a seat is never lost or given twice.
+- **Live updates (Server-Sent Events).** Seat counts, players and the waitlist update in every open
+  browser the moment anything changes, with no reload. A promoted player sees "A seat opened up. You're in!".
 - "My meetups": Hosting, Joined and History tabs.
 - Loading skeletons, empty states, error states with retry, toasts and field-level validation messages.
 - Extras: dark mode, live countdown, **Add to calendar (.ics)**, copy link, responsive layout,
@@ -72,6 +77,8 @@ erDiagram
   USERS ||--o{ MEETUPS : organises
   USERS ||--o{ PARTICIPANTS : "takes seat"
   MEETUPS ||--o{ PARTICIPANTS : has
+  MEETUPS ||--o{ WAITLIST_ENTRIES : "has waiting"
+  USERS ||--o{ WAITLIST_ENTRIES : "waits"
   USERS {
     int id PK
     string email UK
@@ -95,6 +102,12 @@ erDiagram
     int user_id FK
     timestamptz joined_at
   }
+  WAITLIST_ENTRIES {
+    int id PK
+    int meetup_id FK
+    int user_id FK
+    timestamptz created_at
+  }
 ```
 
 ## API
@@ -107,13 +120,16 @@ erDiagram
 | GET | `/api/meetups` | optional | List with filters `q, game, location, when, only_open, scope` |
 | GET | `/api/games` | – | Distinct game names |
 | POST | `/api/meetups` | ✔ | Create; the organiser is auto-joined |
-| GET | `/api/meetups/{id}` | optional | Details + participants |
+| GET | `/api/meetups/{id}` | optional | Details + participants + waitlist |
 | PUT | `/api/meetups/{id}` | organiser/admin | Update |
 | DELETE | `/api/meetups/{id}` | organiser/admin | Delete |
 | POST | `/api/meetups/{id}/join` | ✔ | Join (409 if full, past or duplicate) |
-| DELETE | `/api/meetups/{id}/join` | ✔ | Leave |
+| DELETE | `/api/meetups/{id}/join` | ✔ | Leave; the first person on the waitlist takes the seat |
+| POST | `/api/meetups/{id}/waitlist` | ✔ | Join the waitlist (409 if seats are free, past or duplicate) |
+| DELETE | `/api/meetups/{id}/waitlist` | ✔ | Leave the waitlist |
+| GET | `/api/events` | – | Server-Sent Events stream: `{"meetup_id", "type"}` on every change |
 
-Interactive docs: <http://localhost:8000/docs>
+Interactive docs: <http://localhost:8000/docs> · deployed: <https://tabletop.campus.codes/docs>
 
 ## Setup
 
@@ -165,12 +181,13 @@ cd backend
 pytest -v
 ```
 
-There are 27 tests. They cover registration and login (success, duplicates, wrong password),
+There are 34 tests. They cover registration and login (success, duplicates, wrong password),
 protected requests without a token or with a forged one, Argon2 hashing, meetup CRUD, another
 user's edit or delete rejected (403), invalid input rejected (422), duplicate, full and past joins
 rejected (409), leave and rejoin, the organiser not being able to leave, filters, database
 constraints, migrations staying in sync with the models, and **10 concurrent joins competing for
-the last seat, where exactly one wins** (`SELECT … FOR UPDATE`). CI runs the same suite on every
+the last seat, where exactly one wins** (`SELECT … FOR UPDATE`), the waitlist (positions,
+duplicates, promotion on leave and on a raised limit) and the live event feed. CI runs the same suite on every
 push and pull request.
 
 See [docs/MANUAL_TESTS.md](docs/MANUAL_TESTS.md) for the browser checklist.

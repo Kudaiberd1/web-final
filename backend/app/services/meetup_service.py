@@ -5,8 +5,9 @@ from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session, selectinload
 
-from app.models import Meetup, Participant, User
-from app.schemas.meetup import MeetupDetailOut, MeetupIn, MeetupOut, ParticipantOut, PlayerOut
+from app.models import Meetup, Participant, User, WaitlistEntry
+from app.schemas.meetup import MeetupDetailOut, MeetupIn, MeetupOut, ParticipantOut, PlayerOut, WaitlistOut
+from app.services import events
 from app.services.errors import Conflict, Forbidden, NotFound
 
 When = Literal["upcoming", "past", "all"]
@@ -45,12 +46,17 @@ def _detail(db: Session, meetup_id: int, user: User | None) -> MeetupDetailOut:
     meetup = db.scalar(
         select(Meetup)
         .where(Meetup.id == meetup_id)
-        .options(selectinload(Meetup.organizer), selectinload(Meetup.participants).selectinload(Participant.user))
+        .options(
+            selectinload(Meetup.organizer),
+            selectinload(Meetup.participants).selectinload(Participant.user),
+            selectinload(Meetup.waitlist).selectinload(WaitlistEntry.user),
+        )
         .execution_options(populate_existing=True)
     )
     if meetup is None:
         raise NotFound("Meetup not found")
     joined = user is not None and any(p.user_id == user.id for p in meetup.participants)
+    position = next((i for i, w in enumerate(meetup.waitlist, 1) if user is not None and w.user_id == user.id), None)
     return MeetupDetailOut(
         **_to_out(meetup, len(meetup.participants), user, joined),
         participants=[
@@ -61,6 +67,11 @@ def _detail(db: Session, meetup_id: int, user: User | None) -> MeetupDetailOut:
             )
             for p in meetup.participants
         ],
+        waitlist=[
+            WaitlistOut(user=PlayerOut(id=w.user.id, username=w.user.username), position=i, joined_at=w.created_at)
+            for i, w in enumerate(meetup.waitlist, 1)
+        ],
+        waitlist_position=position,
     )
 
 
@@ -73,6 +84,24 @@ def _lock(db: Session, meetup_id: int) -> Meetup:
 
 def _count(db: Session, meetup_id: int) -> int:
     return db.scalar(select(func.count()).where(Participant.meetup_id == meetup_id))
+
+
+def _waitlist_entry(db: Session, meetup_id: int, user_id: int) -> WaitlistEntry | None:
+    return db.scalar(select(WaitlistEntry).where(WaitlistEntry.meetup_id == meetup_id, WaitlistEntry.user_id == user_id))
+
+
+def _promote(db: Session, meetup: Meetup) -> int:
+    free = meetup.max_players - _count(db, meetup.id)
+    if free <= 0:
+        return 0
+    queue = db.scalars(
+        select(WaitlistEntry).where(WaitlistEntry.meetup_id == meetup.id).order_by(WaitlistEntry.id).limit(free)
+    ).all()
+    for entry in queue:
+        db.add(Participant(meetup_id=meetup.id, user_id=entry.user_id))
+        db.delete(entry)
+    db.flush()
+    return len(queue)
 
 
 def list_meetups(
@@ -137,6 +166,7 @@ def create_meetup(db: Session, user: User, data: MeetupIn) -> MeetupDetailOut:
     db.flush()
     db.add(Participant(meetup_id=meetup.id, user_id=user.id))
     db.commit()
+    events.publish(meetup.id, "created")
     return _detail(db, meetup.id, user)
 
 
@@ -151,7 +181,10 @@ def update_meetup(db: Session, user: User, meetup_id: int, data: MeetupIn) -> Me
         raise Conflict(f"Player limit cannot be lower than the {players} players already joined")
     for field, value in data.model_dump().items():
         setattr(meetup, field, value)
+    db.flush()
+    _promote(db, meetup)
     db.commit()
+    events.publish(meetup_id, "updated")
     return _detail(db, meetup_id, user)
 
 
@@ -161,6 +194,7 @@ def delete_meetup(db: Session, user: User, meetup_id: int) -> None:
         raise Forbidden("Only the organiser can delete this meetup")
     db.delete(meetup)
     db.commit()
+    events.publish(meetup_id, "deleted")
 
 
 def join_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
@@ -171,12 +205,16 @@ def join_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
         raise Conflict("You have already joined this meetup")
     if _count(db, meetup_id) >= meetup.max_players:
         raise Conflict("This meetup is full")
+    entry = _waitlist_entry(db, meetup_id, user.id)
+    if entry is not None:
+        db.delete(entry)
     db.add(Participant(meetup_id=meetup_id, user_id=user.id))
     try:
         db.commit()
     except IntegrityError:
         db.rollback()
         raise Conflict("You have already joined this meetup")
+    events.publish(meetup_id, "joined")
     return _detail(db, meetup_id, user)
 
 
@@ -190,5 +228,39 @@ def leave_meetup(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
     if seat is None:
         raise NotFound("You are not a participant of this meetup")
     db.delete(seat)
+    db.flush()
+    _promote(db, meetup)
     db.commit()
+    events.publish(meetup_id, "left")
+    return _detail(db, meetup_id, user)
+
+
+def join_waitlist(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
+    meetup = _lock(db, meetup_id)
+    if meetup.starts_at <= _now():
+        raise Conflict("This meetup has already started")
+    if db.scalar(select(Participant.id).where(Participant.meetup_id == meetup_id, Participant.user_id == user.id)):
+        raise Conflict("You have already joined this meetup")
+    if _count(db, meetup_id) < meetup.max_players:
+        raise Conflict("There are free seats, join the meetup directly")
+    if _waitlist_entry(db, meetup_id, user.id) is not None:
+        raise Conflict("You are already on the waitlist")
+    db.add(WaitlistEntry(meetup_id=meetup_id, user_id=user.id))
+    try:
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        raise Conflict("You are already on the waitlist")
+    events.publish(meetup_id, "waitlist")
+    return _detail(db, meetup_id, user)
+
+
+def leave_waitlist(db: Session, user: User, meetup_id: int) -> MeetupDetailOut:
+    _lock(db, meetup_id)
+    entry = _waitlist_entry(db, meetup_id, user.id)
+    if entry is None:
+        raise NotFound("You are not on the waitlist")
+    db.delete(entry)
+    db.commit()
+    events.publish(meetup_id, "waitlist")
     return _detail(db, meetup_id, user)

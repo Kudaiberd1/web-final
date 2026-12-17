@@ -1,5 +1,6 @@
 import { Meetups } from "../api.js";
 import { downloadIcs } from "../ics.js";
+import { onLiveChange } from "../live.js";
 import { getUser } from "../session.js";
 import { avatar, busy, formatDate, h, relativeTime, renderNav, seats, showError, showFlash, statusBadge, toast } from "../ui.js";
 
@@ -9,6 +10,7 @@ showFlash();
 const root = document.getElementById("meetup");
 const id = new URLSearchParams(location.search).get("id");
 let timer;
+let current;
 
 function countdown(iso) {
   const ms = new Date(iso) - Date.now();
@@ -34,6 +36,18 @@ async function action(button, task, success) {
     toast(err.message, "error");
     if (err.status === 401) location.href = `/login.html?next=${encodeURIComponent(location.pathname + location.search)}`;
     else if (err.status === 409 || err.status === 404) load();
+
+onLiveChange(async (event) => {
+  if (!current || String(event.meetup_id) !== String(id)) return;
+  if (event.type === "deleted") {
+    clearInterval(timer);
+    current = null;
+    return showError(root, "The organiser just deleted this meetup.");
+  }
+  try {
+    render(await Meetups.get(id), false, true);
+  } catch {}
+});
   }
 }
 
@@ -43,7 +57,11 @@ function actions(m, user) {
   if (!m.is_past) {
     if (!user) list.push(h("a", { class: "btn btn-primary", href: `/login.html?next=${encodeURIComponent(location.pathname + location.search)}` }, "Log in to join"));
     else if (!m.joined && !m.is_full) list.push(h("button", { class: "btn btn-primary", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.join(m.id), "You're in! See you at the table 🎲") }, "Join meetup"));
-    else if (!m.joined && m.is_full) list.push(h("button", { class: "btn btn-primary", type: "button", disabled: true }, "Meetup is full"));
+    else if (!m.joined && m.is_full && m.waitlist_position)
+      list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.leaveWaitlist(m.id), "You left the waitlist.") }, "Leave waitlist"));
+    else if (!m.joined && m.is_full)
+      list.push(h("button", { class: "btn btn-primary", type: "button", onclick: (e) => action(e.currentTarget, () => Meetups.joinWaitlist(m.id), "You're on the waitlist. The next free seat is yours.") },
+        m.waitlist.length ? `Join waitlist (${m.waitlist.length} waiting)` : "Join waitlist"));
     else if (m.joined && !isOrganizer)
       list.push(h("button", { class: "btn btn-ghost", type: "button", onclick: async (e) => {
         const btn = e.currentTarget;
@@ -70,8 +88,14 @@ function actions(m, user) {
   return list;
 }
 
-function render(m, animate = false) {
+function render(m, animate = false, live = false) {
   const user = getUser();
+  const promoted = current && current.waitlist_position && m.joined;
+  current = m;
+  if (promoted) {
+    animate = true;
+    toast("A seat opened up. You're in! 🎉", "success");
+  }
   document.title = `${m.title} · TabletopMeet`;
   clearInterval(timer);
 
@@ -100,9 +124,12 @@ function render(m, animate = false) {
       ),
       m.description ? h("p", { class: "description" }, m.description) : null,
       h("section", { class: "capacity", "aria-label": "Seats" },
-        h("div", { class: "card-top" }, h("strong", {}, `${m.players_count} / ${m.max_players} players`), h("span", { class: "muted" }, m.is_full ? "No seats left" : `${m.spots_left} free`)),
+        h("div", { class: "card-top" },
+          h("strong", {}, `${m.players_count} / ${m.max_players} players`, h("span", { class: "live-dot", title: "Seats update live" }, "Live")),
+          h("span", { class: "muted" }, m.is_full ? "No seats left" : `${m.spots_left} free`)),
         seatRow,
         h("div", { class: "progress", "aria-hidden": "true" }, h("span", { style: `width:${(m.players_count / m.max_players) * 100}%` })),
+        m.waitlist_position ? h("p", { class: "waitlist-note" }, `You're #${m.waitlist_position} on the waitlist. You'll get the next free seat automatically.`) : null,
       ),
       h("div", { class: "detail-actions" }, ...actions(m, user)),
     ),
@@ -113,7 +140,16 @@ function render(m, animate = false) {
           h("li", {}, avatar(p.user.username), h("span", {}, p.user.username), p.is_organizer ? h("span", { class: "badge badge-host" }, "Organiser") : null,
             h("time", { datetime: p.joined_at }, `joined ${relativeTime(p.joined_at)}`)))),
     ),
+    m.waitlist.length
+      ? h("section", { class: "card detail-card", style: "margin-top:1.25rem", "aria-labelledby": "waitlist-title" },
+          h("h2", { id: "waitlist-title" }, `Waitlist (${m.waitlist.length})`),
+          h("ol", { class: "people" },
+            ...m.waitlist.map((w) =>
+              h("li", {}, h("span", { class: "queue-no" }, `#${w.position}`), avatar(w.user.username), h("span", {}, w.user.username),
+                h("time", { datetime: w.joined_at }, `waiting since ${relativeTime(w.joined_at)}`)))))
+      : "",
   );
+  if (live) root.firstElementChild.classList.add("live-flash");
 }
 
 async function load() {
@@ -128,3 +164,15 @@ async function load() {
 }
 
 load();
+
+onLiveChange(async (event) => {
+  if (!current || String(event.meetup_id) !== String(id)) return;
+  if (event.type === "deleted") {
+    clearInterval(timer);
+    current = null;
+    return showError(root, "The organiser just deleted this meetup.");
+  }
+  try {
+    render(await Meetups.get(id), false, true);
+  } catch {}
+});

@@ -33,6 +33,12 @@ class ParticipantOut(BaseModel):
     is_organizer: bool
 
 
+class WaitlistOut(BaseModel):
+    user: PlayerOut
+    position: int
+    joined_at: datetime
+
+
 class MeetupOut(BaseModel):
     id: int
     title: str
@@ -53,3 +59,5 @@ class MeetupOut(BaseModel):
 
 class MeetupDetailOut(MeetupOut):
     participants: list[ParticipantOut]
+    waitlist: list[WaitlistOut]
+    waitlist_position: int | None

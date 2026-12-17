@@ -12,7 +12,7 @@ USERS = [("alice", "user"), ("bob", "user"), ("carol", "user"), ("dan", "user"),
 MEETUPS = [
     ("Catan for beginners", "Catan", "Library, room 204", "We explain the rules. Snacks provided!", 26, 4, "alice", ["bob"]),
     ("Ticket to Ride: Europe", "Ticket to Ride", "Student Centre, 2nd floor", "Long game, ~2 hours.", 50, 5, "bob", ["carol"]),
-    ("Chess blitz evening", "Chess", "Dormitory B lounge", "5-minute games, any level.", 74, 2, "carol", ["dan"]),
+    ("Chess blitz evening", "Chess", "Dormitory B lounge", "5-minute games, any level.", 74, 2, "carol", ["alice"]),
     ("Codenames party", "Codenames", "Main building, hall A", "Teams formed on the spot.", 98, 8, "alice", ["bob", "carol", "dan"]),
     ("Carcassonne & tea", "Carcassonne", "Cafe 'Meeple'", "Relaxed Sunday game.", 122, 4, "dan", []),
     ("Uno championship", "Uno", "Dormitory A, room 12", "Last week's game.", -48, 6, "bob", ["alice", "carol"]),

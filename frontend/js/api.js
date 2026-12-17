@@ -63,6 +63,8 @@ export const Meetups = {
   remove: (id) => api(`/meetups/${encodeURIComponent(id)}`, { method: "DELETE" }),
   join: (id) => api(`/meetups/${encodeURIComponent(id)}/join`, { method: "POST" }),
   leave: (id) => api(`/meetups/${encodeURIComponent(id)}/join`, { method: "DELETE" }),
+  joinWaitlist: (id) => api(`/meetups/${encodeURIComponent(id)}/waitlist`, { method: "POST" }),
+  leaveWaitlist: (id) => api(`/meetups/${encodeURIComponent(id)}/waitlist`, { method: "DELETE" }),
 };
 
 export const Auth = {
