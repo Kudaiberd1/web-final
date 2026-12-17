@@ -60,3 +60,9 @@ def test_forged_token_rejected(client, register):
     register("alice")
     forged = "Bearer " + create_access_token(1)[:-4] + "abcd"
     assert client.get("/api/auth/me", headers={"Authorization": forged}).status_code == 401
+
+
+def test_frontend_files_are_revalidated(client):
+    res = client.get("/js/pages/meetup.js")
+    assert res.status_code == 200
+    assert res.headers["cache-control"] == "no-cache"
